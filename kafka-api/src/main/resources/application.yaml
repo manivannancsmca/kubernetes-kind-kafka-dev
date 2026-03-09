@@ -1,0 +1,64 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: kafka-api
+  kafka:
+    # ----------------------------------------------------------------
+    # Use the kafka-bootstrap service (NOT "kafka-svc" or "localhost")
+    # Full DNS: kafka-bootstrap.kafka.svc.cluster.local:9092
+    # If your Spring Boot app runs INSIDE the same cluster namespace:
+    #   bootstrap-servers: kafka-bootstrap.kafka.svc.cluster.local:9092
+    # If your Spring Boot app runs INSIDE the kafka namespace:
+    #   bootstrap-servers: kafka-bootstrap:9092
+    # If your Spring Boot app runs OUTSIDE the cluster (local dev):
+    #   kubectl port-forward svc/kafka-bootstrap 9092:9092 -n kafka
+    #   bootstrap-servers: localhost:9092
+    # ----------------------------------------------------------------
+    bootstrap-servers: kafka-bootstrap.kafka.svc.cluster.local:9092
+
+    producer:
+      acks: all               # Changed from 1 → "all" to match min.insync.replicas=2
+      retries: 3
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        "[enable.idempotence]": false
+        "[retry.backoff.ms]": 1000
+        "[request.timeout.ms]": 30000
+        "[delivery.timeout.ms]": 120000
+
+    consumer:
+      group-id: demo-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      properties:
+        "[session.timeout.ms]": 30000
+        "[heartbeat.interval.ms]": 10000
+        "[max.poll.interval.ms]": 300000
+        "[request.timeout.ms]": 40000
+        "[reconnect.backoff.ms]": 1000
+        "[reconnect.backoff.max.ms]": 10000
+        "[fetch.max.wait.ms]": 500
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+      base-path: /actuator
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: always
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+  metrics:
+    tags:
+      application: kafka-api

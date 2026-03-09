@@ -1,0 +1,123 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kafka-api-app
+  namespace: kafka
+  labels:
+    app: kafka-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kafka-api
+  template:
+    metadata:
+      labels:
+        app: kafka-api
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: kafka-api
+          image: manivannancsmca/kafka-api:0.1
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8083
+          env:
+            - name: SPRING_KAFKA_BOOTSTRAP_SERVERS
+              value: "kafka-bootstrap.kafka.svc.cluster.local:9092"
+
+            # Producer
+            - name: SPRING_KAFKA_PRODUCER_ACKS
+              value: "all"
+            - name: SPRING_KAFKA_PRODUCER_RETRIES
+              value: "3"
+            - name: SPRING_KAFKA_PRODUCER_PROPERTIES_ENABLE_IDEMPOTENCE
+              value: "true"
+            - name: SPRING_KAFKA_PRODUCER_PROPERTIES_RETRY_BACKOFF_MS
+              value: "1000"
+            - name: SPRING_KAFKA_PRODUCER_PROPERTIES_REQUEST_TIMEOUT_MS
+              value: "30000"
+            - name: SPRING_KAFKA_PRODUCER_PROPERTIES_DELIVERY_TIMEOUT_MS
+              value: "120000"
+
+            # Consumer
+            - name: SPRING_KAFKA_CONSUMER_GROUP_ID
+              value: "demo-group"
+            - name: SPRING_KAFKA_CONSUMER_AUTO_OFFSET_RESET
+              value: "earliest"
+            - name: SPRING_KAFKA_CONSUMER_PROPERTIES_SESSION_TIMEOUT_MS
+              value: "30000"
+            - name: SPRING_KAFKA_CONSUMER_PROPERTIES_HEARTBEAT_INTERVAL_MS
+              value: "10000"
+            - name: SPRING_KAFKA_CONSUMER_PROPERTIES_MAX_POLL_INTERVAL_MS
+              value: "300000"
+            - name: SPRING_KAFKA_CONSUMER_PROPERTIES_REQUEST_TIMEOUT_MS
+              value: "40000"
+            - name: SPRING_KAFKA_CONSUMER_PROPERTIES_RECONNECT_BACKOFF_MS
+              value: "1000"
+            - name: SPRING_KAFKA_CONSUMER_PROPERTIES_RECONNECT_BACKOFF_MAX_MS
+              value: "10000"
+
+            # Admin - CRITICAL: prevents app blocking/crashing if Kafka
+            # is not immediately reachable during Spring context startup
+            - name: SPRING_KAFKA_ADMIN_FAIL_FAST
+              value: "false"
+
+            # Listener - don't auto-start consumers on app startup
+            # App starts faster; consumers connect after context is ready
+            - name: SPRING_KAFKA_LISTENER_AUTO_STARTUP
+              value: "true"
+
+            # Give Kafka connections more time before timing out on startup
+            - name: SPRING_KAFKA_PROPERTIES_REQUEST_TIMEOUT_MS
+              value: "30000"
+            - name: SPRING_KAFKA_PROPERTIES_CONNECTIONS_MAX_IDLE_MS
+              value: "180000"
+
+            # JVM
+            - name: JAVA_TOOL_OPTIONS
+              value: "-XX:MaxRAMPercentage=75.0 -Dspring.backgroundpreinitializer.ignore=true"
+
+          # --------------------------------------------------------
+          # STARTUP PROBE
+          # initialDelaySeconds: 60  → wait 60s before first check
+          # failureThreshold: 20     → allow 20 more attempts
+          # periodSeconds: 10        → check every 10s
+          # Total max startup time: 60 + (20 x 10) = 260 seconds
+          # Spring Boot with Kafka typically needs 60-120s in KIND
+          # --------------------------------------------------------
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8083
+            initialDelaySeconds: 60
+            failureThreshold: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+
+          # Only runs AFTER startupProbe succeeds - no delay needed
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8083
+            initialDelaySeconds: 0
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8083
+            initialDelaySeconds: 0
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 5
+
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "250m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"

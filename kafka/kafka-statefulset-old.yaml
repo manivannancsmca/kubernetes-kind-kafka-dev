@@ -1,0 +1,86 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: kafka
+  namespace: kafka
+
+spec:
+  serviceName: kafka-svc
+  replicas: 3
+
+  selector:
+    matchLabels:
+      app: kafka-app
+
+  template:
+    metadata:
+      labels:
+        app: kafka-app
+
+    spec:
+      containers:
+        - name: kafka
+          image: doughgle/kafka-kraft:latest
+
+          ports:
+            - containerPort: 9092
+              name: kafka
+            - containerPort: 9093
+              name: controller
+
+          env:
+            - name: REPLICAS
+              value: "3"
+
+            - name: SERVICE
+              value: kafka-svc
+
+            - name: NAMESPACE
+              value: kafka
+
+            - name: SHARE_DIR
+              value: /mnt/kafka
+
+            - name: CLUSTER_ID
+              value: bXktY2x1c3Rlci0xMjM0NQ==
+
+            - name: DEFAULT_REPLICATION_FACTOR
+              value: "3"
+
+            - name: DEFAULT_MIN_INSYNC_REPLICAS
+              value: "2"
+
+            # FIX STARTS HERE
+            - name: KAFKA_LISTENERS
+              value: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+
+            - name: KAFKA_ADVERTISED_LISTENERS
+              value: PLAINTEXT://$(HOSTNAME).kafka-svc:9092
+
+            - name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP
+              value: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+
+            - name: KAFKA_INTER_BROKER_LISTENER_NAME
+              value: PLAINTEXT
+
+            - name: KAFKA_CONTROLLER_LISTENER_NAMES
+              value: CONTROLLER
+
+            - name: KAFKA_CONTROLLER_QUORUM_VOTERS
+              value: 0@kafka-0.kafka-svc:9093,1@kafka-1.kafka-svc:9093,2@kafka-2.kafka-svc:9093
+            # FIX ENDS HERE
+
+          volumeMounts:
+            - name: data
+              mountPath: /mnt/kafka
+
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        storageClassName: standard
+        resources:
+          requests:
+            storage: 1Gi
